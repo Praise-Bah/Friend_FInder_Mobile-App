@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.friendradar.app-mergeDebugResources-61:/values-el/values-el.xml",
+            "outputFile": "com.friendradar.app-mergeDebugResources-62:/values-el/values-el.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Praise Bah\\.gradle\\caches\\8.13\\transforms\\c947eccbbcc053d1d859cc630ef8ff6c\\transformed\\play-services-base-18.0.1\\res\\values-el\\values.xml",

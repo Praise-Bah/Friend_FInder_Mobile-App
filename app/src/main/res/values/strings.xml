@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FriendRadar</string>
+
+    <!-- OAuth 2.0 Web client ID for Google Sign-In -->
+    <string name="default_web_client_id">224607245597-3a23v3kemcumjpa57lbqeotkn3ov8arl.apps.googleusercontent.com</string>
 </resources>

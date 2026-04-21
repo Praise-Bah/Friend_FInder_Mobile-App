@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.friendradar.app-mergeDebugResources-61:/values-watch-v20/values-watch-v20.xml",
+            "outputFile": "com.friendradar.app-mergeDebugResources-62:/values-watch-v20/values-watch-v20.xml",
             "map": [
                 {
                     "source": "C:\\Users\\Praise Bah\\.gradle\\caches\\8.13\\transforms\\6f8b7e8afce9e17437d7b92cb0933c55\\transformed\\play-services-auth-21.0.0\\res\\values-watch-v20\\values.xml",

@@ -4,4 +4,5 @@ color friendradar_dark
 color friendradar_green
 color friendradar_light
 string app_name
+string default_web_client_id
 style Theme.FriendRadar

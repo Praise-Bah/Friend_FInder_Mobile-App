@@ -1,34 +1,29 @@
 package com.friendradar.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.friendradar.app.auth.AuthViewModel
 import com.friendradar.app.auth.AuthViewModelFactory
 import com.friendradar.app.data.UserProfile
+import com.friendradar.app.nearby.NearbyViewModel
+import com.friendradar.app.nearby.NearbyViewModelFactory
+import com.friendradar.app.ui.screens.LoginScreen
+import com.friendradar.app.ui.screens.RadarScreen
 import com.friendradar.app.ui.theme.FriendRadarTheme
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -40,22 +35,64 @@ class MainActivity : ComponentActivity() {
         AuthViewModelFactory((application as FriendRadarApp).userRepository)
     }
 
+    private val nearbyViewModel: NearbyViewModel by viewModels {
+        val app = application as FriendRadarApp
+        NearbyViewModelFactory(app.nearbyDiscoveryEngine, app.bleAdvertiser, app.bleScanner)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             FriendRadarTheme {
-                FriendRadarRoot(authViewModel = authViewModel)
+                FriendRadarRoot(
+                    authViewModel = authViewModel,
+                    nearbyViewModel = nearbyViewModel
+                )
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        nearbyViewModel.stopDiscovery()
+    }
+}
+
+private fun blePermissions(): Array<String> {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+    } else {
+        arrayOf(
+            Manifest.permission.BLUETOOTH,
+            Manifest.permission.BLUETOOTH_ADMIN,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+    }
+}
+
+private fun hasAllPermissions(activity: Activity): Boolean {
+    return blePermissions().all {
+        ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED
     }
 }
 
 @Composable
-fun FriendRadarRoot(authViewModel: AuthViewModel) {
+fun FriendRadarRoot(
+    authViewModel: AuthViewModel,
+    nearbyViewModel: NearbyViewModel
+) {
     val currentUser by authViewModel.currentUser.collectAsState()
     val isProcessing by authViewModel.isProcessing.collectAsState()
+    val nearbyUsers by nearbyViewModel.nearbyUsers.collectAsState()
+    val isScanning by nearbyViewModel.isScanning.collectAsState()
 
     val context = LocalContext.current
+    val activity = context as Activity
 
     val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
         .requestEmail()
@@ -63,82 +100,61 @@ fun FriendRadarRoot(authViewModel: AuthViewModel) {
 
     val googleSignInClient = GoogleSignIn.getClient(context, gso)
 
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val allGranted = grants.values.all { it }
+        if (allGranted) {
+            currentUser?.let { user ->
+                nearbyViewModel.startDiscovery(user.id, user.displayName)
+            }
+        } else {
+            Toast.makeText(context, "Bluetooth permissions required for discovery", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val signInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            try {
-                val account = task.getResult(ApiException::class.java)
-                val id = account.id ?: return@rememberLauncherForActivityResult
-                val displayName = account.displayName ?: account.email ?: id
-                val email = account.email ?: ""
-                authViewModel.onSignedIn(
-                    UserProfile(
-                        id = id,
-                        displayName = displayName,
-                        email = email
-                    )
-                )
-            } catch (_: ApiException) {
-            }
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val id = account.id ?: account.email ?: return@rememberLauncherForActivityResult
+            val displayName = account.displayName ?: account.email ?: id
+            val email = account.email ?: ""
+            authViewModel.onSignedIn(
+                UserProfile(id = id, displayName = displayName, email = email)
+            )
+        } catch (e: ApiException) {
+            Toast.makeText(context, "Google sign-in failed: ${e.statusCode}", Toast.LENGTH_LONG).show()
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        if (currentUser == null) {
-            LoginScreen(
-                isProcessing = isProcessing,
-                onSignInClick = { signInLauncher.launch(googleSignInClient.signInIntent) }
-            )
+    LaunchedEffect(currentUser) {
+        val user = currentUser ?: return@LaunchedEffect
+        if (hasAllPermissions(activity)) {
+            nearbyViewModel.startDiscovery(user.id, user.displayName)
         } else {
-            RadarScreen()
+            permissionLauncher.launch(blePermissions())
         }
     }
-}
 
-@Composable
-fun LoginScreen(
-    isProcessing: Boolean,
-    onSignInClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "FriendRadar",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Sign in with Google to start discovering nearby friends.",
-                fontSize = 16.sp
-            )
-            Spacer(modifier = Modifier.height(32.dp))
-            Button(
-                onClick = onSignInClick,
-                enabled = !isProcessing
-            ) {
-                Text(text = if (isProcessing) "Signing in..." else "Continue with Google")
-            }
-        }
-    }
-}
-
-@Composable
-fun RadarScreen() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = "FriendRadar - Radar View Placeholder")
+    if (currentUser == null) {
+        LoginScreen(
+            isProcessing = isProcessing,
+            onSignInClick = { signInLauncher.launch(googleSignInClient.signInIntent) }
+        )
+    } else {
+        RadarScreen(
+            currentUser = currentUser!!,
+            nearbyUsers = nearbyUsers,
+            isScanning = isScanning,
+            onSignOutClick = {
+                nearbyViewModel.stopDiscovery()
+                googleSignInClient.signOut()
+                authViewModel.signOut()
+            },
+            onSimulateClick = { nearbyViewModel.simulateDemoUser() }
+        )
     }
 }

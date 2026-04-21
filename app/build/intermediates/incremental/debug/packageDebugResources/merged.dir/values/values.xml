@@ -4,10 +4,11 @@
     <color name="friendradar_green">#00C853</color>
     <color name="friendradar_light">#E8F5E9</color>
     <string name="app_name">FriendRadar</string>
+    <string name="default_web_client_id">224607245597-3a23v3kemcumjpa57lbqeotkn3ov8arl.apps.googleusercontent.com</string>
     <style name="Theme.FriendRadar" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/black</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:forceDarkAllowed" ns1:targetApi="29">false</item>
     </style>
