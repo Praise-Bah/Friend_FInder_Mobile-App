@@ -1,0 +1,7 @@
+R_DEF: Internal format may change without notice
+local
+color friendradar_dark
+color friendradar_green
+color friendradar_light
+string app_name
+style Theme.FriendRadar
